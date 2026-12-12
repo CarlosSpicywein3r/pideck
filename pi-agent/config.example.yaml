@@ -1,0 +1,23 @@
+# PiDeck agent config - installed to /etc/pideck/config.yaml
+# install.sh generates a random token. Paste the same token into the app's Settings.
+token: CHANGE_ME
+host: 0.0.0.0
+port: 8765
+push_interval: 2.0   # seconds between live updates to the tablet
+
+# GPIO pins shown on the dashboard. Numbers are BCM (GPIO17 = physical pin 11).
+gpio:
+  - { name: led,    pin: 17, mode: out }
+  - { name: relay,  pin: 27, mode: out, active_high: false }
+  - { name: button, pin: 22, mode: in,  pull_up: true }
+
+# Buttons on the dashboard. Only these commands can ever be run - the app can't send
+# arbitrary commands (use the SSH terminal for that).
+actions:
+  - { id: uptime,   label: "Uptime",            command: "uptime" }
+  - { id: temp,     label: "CPU temp",          command: "vcgencmd measure_temp" }
+  - { id: usb,      label: "List USB devices",  command: "lsusb" }
+  - { id: serial,   label: "Find ESP32 ports",  command: "ls -l /dev/ttyUSB* /dev/ttyACM* 2>&1" }
+  - { id: update,   label: "apt update",        command: "sudo -n apt-get update", timeout: 300 }
+  - { id: reboot,   label: "Reboot",            command: "sudo -n systemctl reboot",   confirm: true }
+  - { id: shutdown, label: "Shut down",         command: "sudo -n systemctl poweroff", confirm: true }
