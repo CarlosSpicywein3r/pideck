@@ -5,3 +5,4 @@ android/.idea/
 android/*.iml
 android/.kotlin/
 __pycache__/
+*.apk
