@@ -55,6 +55,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")        // agent REST + WebSocket
     implementation("com.github.mwiede:jsch:0.2.26")             // SSH (maintained JSch fork)
     implementation("org.bouncycastle:bcprov-jdk18on:1.80")      // ed25519/curve25519 for SSH on old Android
+    implementation("com.github.mik3y:usb-serial-for-android:3.9.0")  // CP210x, CH340, FTDI, CDC-ACM over USB OTG
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

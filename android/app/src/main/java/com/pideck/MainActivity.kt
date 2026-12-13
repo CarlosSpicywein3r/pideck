@@ -1,5 +1,7 @@
 package com.pideck
 
+import android.content.Intent
+import android.hardware.usb.UsbManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -20,6 +22,11 @@ import com.pideck.core.ModuleRegistry
 import com.pideck.ui.PiDeckTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleUsbIntent(intent)   // a board was plugged in while PiDeck was open
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = (application as PiDeckApp).container
@@ -31,11 +38,15 @@ class MainActivity : ComponentActivity() {
             app.agent.connect(app.profiles.profile.value)
         }
 
+        handleUsbIntent(intent)
+
         setContent {
             PiDeckTheme {
                 var selected by rememberSaveable {
                     mutableStateOf(if (app.profiles.profile.value.isConfigured) modules.first().id else "settings")
                 }
+                val nav by app.navRequest.collectAsState()
+                LaunchedEffect(nav) { nav?.let { selected = it; app.navRequest.value = null } }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Row(Modifier.fillMaxSize()) {
                         NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
@@ -57,6 +68,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+private fun MainActivity.handleUsbIntent(intent: Intent?) {
+    if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+        val app = (application as PiDeckApp).container
+        app.espUsb.refresh()
+        app.navRequest.value = "esp-usb"
     }
 }
 

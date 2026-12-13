@@ -2,10 +2,12 @@ package com.pideck.core
 
 import android.content.Context
 import com.pideck.modules.dashboard.AgentClient
+import com.pideck.modules.esp.EspUsbManager
 import com.pideck.modules.terminal.SshSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** App-wide singletons. Lives in the Application, so connections survive screen rotation. */
 class AppContainer(context: Context) {
@@ -13,4 +15,8 @@ class AppContainer(context: Context) {
     val profiles = ProfileStore(context)
     val agent = AgentClient(scope)
     val ssh = SshSession(scope, profiles)
+    val espUsb = EspUsbManager(context.applicationContext, scope)
+
+    /** Lets non-UI code (e.g. a USB board being plugged in) ask the UI to switch module. */
+    val navRequest = MutableStateFlow<String?>(null)
 }
