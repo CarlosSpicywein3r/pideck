@@ -30,6 +30,14 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    testOptions {
+        unitTests.all {
+            // Optional: ./gradlew testDebugUnitTest -PqemuBuildDir=/path/to/espressif/qemu/build
+            val qemu = (project.findProperty("qemuBuildDir") as String?) ?: System.getenv("QEMU_BUILD_DIR") ?: ""
+            it.inputs.property("qemuBuildDir", qemu)
+            it.systemProperty("qemu.build.dir", qemu)
+        }
+    }
     packaging {
         resources.excludes += setOf(
             "META-INF/versions/*/OSGI-INF/MANIFEST.MF",

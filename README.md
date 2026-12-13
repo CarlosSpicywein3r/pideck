@@ -127,4 +127,20 @@ python3 tools/fake_esp_rom.py --chip esp32c3 --port 5555 --dump flash.bin &
 esptool.py --chip auto --port socket://127.0.0.1:5555 --before no_reset --after no_reset \
     --no-stub write_flash --compress --flash_size keep 0x10000 app.bin
 ```
+
+**Against the chips' real ROM code:** `QemuFlashTest` boots [Espressif's QEMU](https://github.com/espressif/qemu)
+in download mode and flashes it, checking the ROM's own MD5 result and the emulated flash file.
+Build QEMU with `--target-list=xtensa-softmmu,riscv32-softmmu`, then:
+```bash
+./gradlew testDebugUnitTest -PqemuBuildDir=/path/to/espressif/qemu/build
+```
+
+| Chip (real ROM in QEMU) | Result |
+|---|---|
+| ESP32 | ✅ flashed + verified (baud change skipped: QEMU's ESP32 UART fails it, esptool too) |
+| ESP32-C3, ESP32-C6, ESP32-H2 | ✅ flashed + verified, including the 460800 baud switch |
+| ESP32-S3 | ⏭ skipped: QEMU's S3 ROM doesn't answer in download mode (esptool can't connect either) |
+
+QEMU's serial port has no DTR/RTS, so automatic reset into the bootloader can only be tested on
+a real board.
 Pi agent locally without a Pi: `PIDECK_CONFIG=./cfg.yaml PIDECK_MOCK_GPIO=1 python3 pi-agent/pideck_agent.py`
