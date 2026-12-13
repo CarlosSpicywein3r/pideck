@@ -12,8 +12,8 @@ android {
         applicationId = "com.pideck"
         minSdk = 24          // Galaxy Tab S2 tops out at Android 7.0 (API 24)
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -36,6 +36,14 @@ android {
             val qemu = (project.findProperty("qemuBuildDir") as String?) ?: System.getenv("QEMU_BUILD_DIR") ?: ""
             it.inputs.property("qemuBuildDir", qemu)
             it.systemProperty("qemu.build.dir", qemu)
+            val fw = (project.findProperty("e2eFirmwareDir") as String?) ?: ""
+            it.inputs.property("e2eFirmwareDir", fw)
+            it.systemProperty("e2e.firmware.dir", fw)
+            for ((prop, sys) in listOf("agentUrl" to "agent.url", "agentToken" to "agent.token")) {
+                val v = (project.findProperty(prop) as String?) ?: ""
+                it.inputs.property(prop, v)
+                it.systemProperty(sys, v)
+            }
         }
     }
     packaging {
@@ -70,4 +78,5 @@ dependencies {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")   // real org.json for JVM tests (Android's is a stub)
 }

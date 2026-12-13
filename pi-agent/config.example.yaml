@@ -21,3 +21,11 @@ actions:
   - { id: update,   label: "apt update",        command: "sudo -n apt-get update", timeout: 300 }
   - { id: reboot,   label: "Reboot",            command: "sudo -n systemctl reboot",   confirm: true }
   - { id: shutdown, label: "Shut down",         command: "sudo -n systemctl poweroff", confirm: true }
+
+# Arduino build server (needs install-arduino.sh). All optional.
+arduino:
+  cli: arduino-cli                      # or a full path
+  sketches_dir: ~/pideck-sketches
+  builds_dir: ~/.cache/pideck/builds
+  jobs: 0                               # parallel compile jobs, 0 = automatic
+  keep_builds: 5

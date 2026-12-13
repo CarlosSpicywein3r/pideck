@@ -143,6 +143,21 @@ class AgentClient(private val scope: CoroutineScope) {
             }
         }
 
+    /** For other modules (e.g. Arduino): authenticated JSON call to the agent. Throws with the agent's message. */
+    suspend fun request(method: String, path: String, body: JSONObject? = null): JSONObject = call(method, path, body)
+
+    /** Authenticated binary download from the agent (build outputs). */
+    suspend fun download(path: String): ByteArray = withContext(Dispatchers.IO) {
+        val p = profile ?: error("Not connected to the Pi")
+        val req = Request.Builder().url(base(p) + path).header("X-PiDeck-Token", p.agentToken).build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) error("Download failed: HTTP ${r.code}")
+            r.body!!.bytes()
+        }
+    }
+
+    val isConfigured get() = profile != null
+
     suspend fun refreshActions() {
         runCatching {
             val actions = call("GET", "/api/actions").getJSONArray("actions")

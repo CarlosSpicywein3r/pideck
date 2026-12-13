@@ -2,9 +2,11 @@ package com.pideck
 
 import com.pideck.esp.EspChip
 import com.pideck.esp.EspLoader
+import com.pideck.esp.FirmwareCheck
 import com.pideck.esp.FlashImage
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Ignore
 import org.junit.Test
@@ -30,26 +32,22 @@ class QemuFlashTest {
         return b
     }
 
-    private fun run(binary: String, machine: String, gpioDriver: String, strap: String, chip: EspChip, port: Int,
-                    changeBaud: Boolean = true) {
-        val dir = qemuDir
-        assumeTrue("set QEMU_BUILD_DIR to run", dir != null && File(dir, binary).exists())
-        val flashFile = File.createTempFile("qemu-flash-$machine", ".bin")
-        flashFile.writeBytes(ByteArray(4 shl 20) { 0xFF.toByte() })
+    private fun qemu(binary: String) = File(qemuDir, binary)
 
-        val qemu = ProcessBuilder(
-            File(dir, binary).path, "-nographic", "-machine", machine,
+    private fun blankFlash(tag: String) = File.createTempFile("qemu-flash-$tag", ".bin")
+        .apply { writeBytes(ByteArray(4 shl 20) { 0xFF.toByte() }) }
+
+    /** Boots [machine] in ROM download mode on [flashFile] and flashes [images] with PiDeck's flasher. */
+    private fun flashInQemu(binary: String, machine: String, gpioDriver: String, strap: String, chip: EspChip,
+                            port: Int, flashFile: File, images: List<FlashImage>, changeBaud: Boolean): List<String> {
+        val log = File(flashFile.path + ".log")
+        val proc = ProcessBuilder(
+            qemu(binary).path, "-nographic", "-machine", machine,
             "-drive", "file=${flashFile.path},if=mtd,format=raw",
             "-global", "driver=$gpioDriver,property=strap_mode,value=$strap",
             "-serial", "tcp:127.0.0.1:$port,server=on,wait=on",
             "-monitor", "none",
-        ).redirectErrorStream(true).redirectOutput(File(flashFile.path + ".log")).start()
-
-        val images = listOf(
-            FlashImage("bootloader.bin", chip.bootloaderOffset, image(1, 22_001, chip.imageChipId)),
-            FlashImage("partitions.bin", 0x8000, Random(2).nextBytes(3072)),
-            FlashImage("app.bin", 0x10000, image(3, 300_013, chip.imageChipId)),
-        )
+        ).redirectErrorStream(true).redirectOutput(log).start()
         val logs = mutableListOf<String>()
         try {
             // QEMU holds the VM until the first client connects, so we see the ROM boot from the start.
@@ -58,24 +56,87 @@ class QemuFlashTest {
             while (link == null && System.currentTimeMillis() < deadline) {
                 link = runCatching { TcpLink(port) }.getOrNull() ?: run { Thread.sleep(100); null }
             }
-            (link ?: error("QEMU didn't open its serial port: " + File(flashFile.path + ".log").readText())).use { link ->
-                val loader = EspLoader(link) { logs += it; println("[$machine] $it") }
-                val detected = loader.connect(reset = false)
-                assertEquals(chip, detected)
+            (link ?: error("QEMU didn't open its serial port: " + log.readText())).use { l ->
+                val loader = EspLoader(l) { logs += it; println("[$machine] $it") }
+                assertEquals(chip, loader.connect(reset = false))
                 if (changeBaud) loader.changeBaud(460800)
                 loader.flash(images, 4 shl 20)   // throws unless the real ROM's MD5 matches
             }
         } finally {
-            qemu.destroy()
-            qemu.waitFor(10, TimeUnit.SECONDS)
-            println(File(flashFile.path + ".log").readText().take(2000))
+            proc.destroy()
+            proc.waitFor(10, TimeUnit.SECONDS)
         }
-        assertEquals(3, logs.count { it.startsWith("Verified") })
+        assertEquals(images.size, logs.count { it.startsWith("Verified") })
+        return logs
+    }
+
+    /** Boots the firmware in [flashFile] normally and returns what it prints on the UART. */
+    private fun bootAndRead(binary: String, machine: String, flashFile: File, seconds: Long = 12): String {
+        val serial = File(flashFile.path + ".serial").apply { delete() }
+        val proc = ProcessBuilder(
+            qemu(binary).path, "-nographic", "-machine", machine,
+            "-drive", "file=${flashFile.path},if=mtd,format=raw",
+            "-serial", "file:${serial.path}", "-monitor", "none",
+        ).redirectErrorStream(true).redirectOutput(File(flashFile.path + ".bootlog")).start()
+        proc.waitFor(seconds, TimeUnit.SECONDS)
+        proc.destroy(); proc.waitFor(10, TimeUnit.SECONDS)
+        return serial.readText(Charsets.ISO_8859_1)
+    }
+
+    private fun run(binary: String, machine: String, gpioDriver: String, strap: String, chip: EspChip, port: Int,
+                    changeBaud: Boolean = true) {
+        assumeTrue("set -PqemuBuildDir to run", qemuDir != null && qemu(binary).exists())
+        val flashFile = blankFlash(machine)
+        val images = listOf(
+            FlashImage("bootloader.bin", chip.bootloaderOffset, image(1, 22_001, chip.imageChipId)),
+            FlashImage("partitions.bin", 0x8000, Random(2).nextBytes(3072)),
+            FlashImage("app.bin", 0x10000, image(3, 300_013, chip.imageChipId)),
+        )
+        flashInQemu(binary, machine, gpioDriver, strap, chip, port, flashFile, images, changeBaud)
         val flash = flashFile.readBytes()
         images.forEach { img ->
             assertArrayEquals("${img.name} in QEMU flash file", img.data, flash.copyOfRange(img.offset, img.offset + img.data.size))
         }
     }
+
+    /**
+     * The whole chain with real Arduino builds from the PiDeck agent (-Pe2eFirmwareDir): full install
+     * of v1 (trimmed merged image) onto a blank chip, boot it, then an app-only update to v2, boot again.
+     * Files: <chip>.v1.merged.bin and <chip>.v2.app.bin (see tools/smoke_arduino_api.py).
+     */
+    private fun endToEnd(binary: String, machine: String, gpioDriver: String, strap: String, chip: EspChip,
+                         port: Int, changeBaud: Boolean) {
+        val fw = System.getProperty("e2e.firmware.dir")?.takeIf { it.isNotBlank() }?.let(::File)
+        val v1 = fw?.let { File(it, "$machine.v1.merged.bin") }
+        val v2 = fw?.let { File(it, "$machine.v2.app.bin") }
+        assumeTrue("set -PqemuBuildDir and -Pe2eFirmwareDir to run",
+            qemuDir != null && qemu(binary).exists() && v1?.exists() == true && v2?.exists() == true)
+        val flashFile = blankFlash("e2e-$machine")
+
+        val merged = v1!!.readBytes()
+        val trimmed = FirmwareCheck.trimTrailingFF(merged)
+        println("[$machine] merged image ${merged.size} bytes, trimmed to ${trimmed.size}")
+        val full = listOf(FlashImage(v1.name, 0, trimmed))
+        assertEquals(emptyList<String>(), FirmwareCheck.problems(full, chip, 4 shl 20))
+        flashInQemu(binary, machine, gpioDriver, strap, chip, port, flashFile, full, changeBaud)
+        val out1 = bootAndRead(binary, machine, flashFile)
+        println("[$machine] boot 1: " + out1.lines().filter { "PiDeck" in it || "Uptime" in it }.take(3))
+        assertTrue("v1 should print its greeting:\n$out1", "Hello from PiDeck!" in out1)
+        assertTrue("Uptime: 2 s" in out1)
+
+        val app = listOf(FlashImage(v2!!.name, 0x10000, v2.readBytes()))
+        assertEquals(emptyList<String>(), FirmwareCheck.problems(app, chip, 4 shl 20))
+        flashInQemu(binary, machine, gpioDriver, strap, chip, port, flashFile, app, changeBaud)
+        val out2 = bootAndRead(binary, machine, flashFile)
+        println("[$machine] boot 2: " + out2.lines().filter { "PiDeck" in it }.take(2))
+        assertTrue("v2 should print its new greeting:\n$out2", "Hello from PiDeck v2 - app-only update!" in out2)
+    }
+
+    @Test fun arduinoBuildFlashesAndBootsOnEsp32() =
+        endToEnd("qemu-system-xtensa", "esp32", "esp32.gpio", "0x0f", EspChip.ESP32, 5576, changeBaud = false)
+
+    @Test fun arduinoBuildFlashesAndBootsOnEsp32C3() =
+        endToEnd("qemu-system-riscv32", "esp32c3", "esp32c3.gpio", "0x02", EspChip.ESP32C3, 5577, changeBaud = true)
 
     // No baud change on the classic ESP32: QEMU's ESP32 UART stops passing data after the ROM
     // switches baud. Espressif's esptool fails the same way there ("Serial data stream stopped"),

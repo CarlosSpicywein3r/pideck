@@ -8,7 +8,8 @@ A modular Android control deck for a **Raspberry Pi** and (soon) **ESP32** board
 │  Pi dashboard ──── WebSocket + REST (Wi-Fi) ──────┼────────▶ │  pideck-agent (systemd, :8765)  │
 │  Terminal ──────── SSH (Wi-Fi) ───────────────────┼────────▶ │  sshd (:22)                     │
 │  Desktop ───────── VNC            [planned]       │          │  wayvnc                         │
-│  ESP32 USB ─────── USB OTG serial + flasher       │──▶ ESP32 │  arduino-cli build server [plan]│
+│  ESP32 USB ─────── USB OTG serial + flasher       │──▶ ESP32 │  Arduino build server           │
+│  Arduino ───────── sketches + builds via the agent│          │  arduino-cli + ESP32 core       │
 │  ESP32 Air ─────── Wi-Fi OTA / BLE [planned]      │          └─────────────────────────────────┘
 └───────────────────────────────────────────────────┘
 ```
@@ -23,6 +24,12 @@ sudo ./install.sh
 The script installs the dependencies from Debian packages (no pip), installs a systemd service that
 runs as your user, and prints the **host, port and token** you'll type into the app.
 Make sure SSH is on too: `sudo raspi-config` → Interface Options → SSH.
+
+**Arduino build server (optional):** `sudo ./install-arduino.sh` installs `arduino-cli` and
+Espressif's ESP32 core. **It needs about 8 GB free**, because the core ships compilers for every ESP32 chip.
+Sketches live in `~/pideck-sketches/` on the Pi (normal Arduino sketch folders).
+
+**Updating the agent later:** `git pull && sudo ./install.sh` (your config and token are kept).
 
 Change the dashboard by editing `/etc/pideck/config.yaml`, then
 `sudo systemctl restart pideck-agent`:
@@ -46,7 +53,30 @@ Change the dashboard by editing `/etc/pideck/config.yaml`, then
 | **Pi dashboard**: live CPU, temperature, RAM, disk and uptime; GPIO switches and inputs; action buttons with output | ✅ |
 | **Terminal**: SSH shell, special keys (Ctrl-C, arrows, Tab), quick commands, trust-on-first-use host keys | ✅ (line-based, see below) |
 | **ESP32 USB**: serial monitor (baud, line endings, reset) and firmware flasher with automatic bootloader entry, compressed writes, MD5 verification and checks that the files match the board | ✅ |
+| **Arduino**: sketches stored on the Pi, multi-file code editor, board picker (every ESP32 board in the core), builds on the Pi with live log, library install, then flash via the tablet's USB or the Pi's USB | ✅ |
 | Desktop (VNC), ESP32 Wi-Fi/BLE | 🔜 listed in the app as "coming soon" |
+
+## Arduino: write, build, flash
+
+1. **Arduino** tab → **+ New** (or pick a sketch). Edit in the code editor; **+** adds `.h`/`.cpp` tabs.
+2. Tap the **board chip** to pick a board: common ESP32 dev boards are listed, or search all of them.
+   The FQBN field takes menu options too, e.g. `esp32:esp32:esp32s3:CDCOnBoot=cdc`.
+3. **Build**. The Pi compiles it; the log streams in. A Pi 4 takes about 1-3 minutes for a first
+   build, and later builds of the same sketch are faster (cached).
+4. Then either:
+   - **Flash via tablet USB - full install**: bootloader, partitions and app, for new or blank boards
+   - **App update only**: just your code at `0x10000`, faster, and keeps Wi-Fi settings and other data
+   - **Upload via Pi USB**: for a board plugged into the Pi
+
+   The tablet options open the ESP32 USB tab with the files queued; check and press **Flash**.
+
+Arduino's "merged" full-install image is padded to the full flash size (4 MB). PiDeck trims the
+padding, so only the real data (~350 KB for a small sketch) is erased and written, as Arduino IDE does.
+
+**Libraries:** Arduino tab → Libraries → type the exact name (as in the Arduino Library Manager).
+
+**Security note:** the agent token now also allows editing and compiling code on the Pi. Keep the
+agent on your home network.
 
 ## Flashing an ESP32 from the tablet
 
@@ -104,8 +134,7 @@ survive screen rotation.
 
 1. ✅ App shell, Pi agent and dashboard, SSH terminal
 2. ✅ **ESP32 over USB OTG**: serial monitor plus ROM-bootloader flashing
-3. **Pi as Arduino build server**: `arduino-cli` on the Pi compiles sketches; the tablet
-   picks the board and flashes the `.bin` (via USB on the tablet, the Pi's USB, or OTA)
+3. ✅ **Pi as Arduino build server**: edit, build on the Pi, flash via the tablet or the Pi
 4. **VNC desktop** (wayvnc on Trixie)
 5. **ESP32 Wi-Fi OTA** (ArduinoOTA/HTTP) and **BLE serial console**
 6. Full terminal emulator, SSH keys, multiple Pi profiles
@@ -140,6 +169,12 @@ Build QEMU with `--target-list=xtensa-softmmu,riscv32-softmmu`, then:
 | ESP32 | ✅ flashed + verified (baud change skipped: QEMU's ESP32 UART fails it, esptool too) |
 | ESP32-C3, ESP32-C6, ESP32-H2 | ✅ flashed + verified, including the 460800 baud switch |
 | ESP32-S3 | ⏭ skipped: QEMU's S3 ROM doesn't answer in download mode (esptool can't connect either) |
+| **Arduino build → flash → boot** (ESP32, ESP32-C3) | ✅ the agent's real Arduino build, flashed by PiDeck onto a blank chip, boots and prints its greeting; an app-only update to v2 then boots v2 |
+
+The end-to-end test takes builds from `-Pe2eFirmwareDir` (files `<chip>.v1.merged.bin` and
+`<chip>.v2.app.bin`). `ArduinoFlowTest` drives the app's Arduino code against a live agent with
+`-PagentUrl=http://host:8765 -PagentToken=...`. `tools/smoke_arduino_api.py` checks a Pi's build
+server from any computer.
 
 QEMU's serial port has no DTR/RTS, so automatic reset into the bootloader can only be tested on
 a real board.

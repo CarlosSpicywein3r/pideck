@@ -9,6 +9,7 @@ Endpoints (all need the header  X-PiDeck-Token: <token>  or ?token=<token> on th
   GET  /api/actions              -> whitelisted actions from config
   POST /api/actions/{id}         -> run an action, returns exit code + output
   WS   /ws                       -> pushes {"status":..., "gpio":...} every couple of seconds
+  /api/arduino/...               -> Arduino build server, see arduino_build.py
 
 Config lives in /etc/pideck/config.yaml (override with PIDECK_CONFIG).
 """
@@ -27,7 +28,7 @@ import yaml
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 CONFIG_PATH = Path(os.environ.get("PIDECK_CONFIG", "/etc/pideck/config.yaml"))
 
 
@@ -134,6 +135,14 @@ app = FastAPI(title="PiDeck agent", version=VERSION)
 def check_token(x_pideck_token: str = Header(default="")) -> None:
     if not secrets.compare_digest(x_pideck_token, CFG["token"]):
         raise HTTPException(401, "Bad or missing X-PiDeck-Token")
+
+
+# Arduino build server (sketches, compile, libraries, uploads) - see arduino_build.py
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+from arduino_build import make_router  # noqa: E402
+
+app.include_router(make_router(CFG, check_token))
 
 
 @app.get("/api/ping")

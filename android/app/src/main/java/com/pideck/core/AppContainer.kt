@@ -1,6 +1,7 @@
 package com.pideck.core
 
 import android.content.Context
+import com.pideck.modules.arduino.ArduinoManager
 import com.pideck.modules.dashboard.AgentClient
 import com.pideck.modules.esp.EspUsbManager
 import com.pideck.modules.terminal.SshSession
@@ -16,6 +17,7 @@ class AppContainer(context: Context) {
     val agent = AgentClient(scope)
     val ssh = SshSession(scope, profiles)
     val espUsb = EspUsbManager(context.applicationContext, scope)
+    val arduino = ArduinoManager(scope, agent, espUsb::queueImages)
 
     /** Lets non-UI code (e.g. a USB board being plugged in) ask the UI to switch module. */
     val navRequest = MutableStateFlow<String?>(null)

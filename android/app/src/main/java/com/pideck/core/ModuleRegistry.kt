@@ -3,6 +3,7 @@ package com.pideck.core
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import com.pideck.modules.arduino.ArduinoModule
 import com.pideck.modules.dashboard.DashboardModule
 import com.pideck.modules.esp.EspUsbModule
 import com.pideck.modules.settings.SettingsModule
@@ -18,6 +19,7 @@ object ModuleRegistry {
             "vnc", "Desktop", Icons.Filled.Star,
             "VNC viewer for the Pi's desktop (wayvnc on Trixie). Coming in a later step.",
         ),
+        ArduinoModule(),
         EspUsbModule(app),
         ComingSoonModule(
             "esp-wireless", "ESP32 Air", Icons.Filled.Share,

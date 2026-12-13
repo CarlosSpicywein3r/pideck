@@ -61,6 +61,12 @@ class EspUsbManager(private val context: Context, private val scope: CoroutineSc
     val flashState = MutableStateFlow<FlashState>(FlashState.Idle)
     val flashLog = MutableStateFlow<List<String>>(emptyList())
 
+    /** Set by other modules to open a specific tab (0 = monitor, 1 = flash). */
+    val requestedTab = MutableStateFlow<Int?>(null)
+
+    /** Where the queued images came from, e.g. "Arduino build: Blink for ESP32 Dev Module". */
+    val imagesSource = MutableStateFlow<String?>(null)
+
     private val term = TermBuffer(maxLines = 800)
     private val _monitor = MutableStateFlow("")
     val monitor: StateFlow<String> = _monitor
@@ -265,7 +271,15 @@ class EspUsbManager(private val context: Context, private val scope: CoroutineSc
     // ------------------------------------------------------------ image list
 
     fun addImage(img: PendingImage) = images.update { (it + img).sortedBy { i -> i.offset } }
-    fun removeImage(img: PendingImage) = images.update { it - img }
+
+    /** Replaces the queue (e.g. with an Arduino build's files) and opens the Flash tab. */
+    fun queueImages(list: List<PendingImage>, source: String) {
+        images.value = list.sortedBy { it.offset }
+        imagesSource.value = source
+        flashState.value = FlashState.Idle
+        requestedTab.value = 1
+    }
+    fun removeImage(img: PendingImage) { images.update { it - img }; if (images.value.isEmpty()) imagesSource.value = null }
     fun setOffset(img: PendingImage, offset: Int) =
         images.update { list -> list.map { if (it === img) it.copy(offset = offset) else it }.sortedBy { it.offset } }
 }

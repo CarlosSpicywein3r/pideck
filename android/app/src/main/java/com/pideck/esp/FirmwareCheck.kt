@@ -16,6 +16,19 @@ object FirmwareCheck {
         }
     }
 
+    /**
+     * Drops trailing 0xFF padding (rounded up to 4 bytes). Arduino's merged image is padded to the
+     * full flash size; the ROM erases whatever it's asked to write, so trimming turns a 4 MB
+     * erase-and-write into one the size of the real data. Like Arduino IDE uploads, flash beyond
+     * the data is left as it was.
+     */
+    fun trimTrailingFF(data: ByteArray): ByteArray {
+        var end = data.size
+        while (end > 0 && data[end - 1] == 0xFF.toByte()) end--
+        end = minOf(data.size, (end + 3) and 3.inv())
+        return if (end == data.size) data else data.copyOf(maxOf(end, 4))
+    }
+
     /** Chip id from an ESP image header at [at], or null if there's no image header there. */
     fun imageChipId(data: ByteArray, at: Int = 0): Int? {
         if (data.size < at + 16 || (data[at].toInt() and 0xFF) != IMAGE_MAGIC) return null

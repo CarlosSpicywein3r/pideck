@@ -15,6 +15,7 @@ apt-get install -y python3-fastapi python3-uvicorn python3-websockets python3-ya
 echo "==> Copying agent to /opt/pideck-agent"
 install -d /opt/pideck-agent
 install -m 755 "$HERE/pideck_agent.py" /opt/pideck-agent/pideck_agent.py
+install -m 644 "$HERE/arduino_build.py" /opt/pideck-agent/arduino_build.py
 
 install -d -m 755 /etc/pideck
 if [[ ! -f /etc/pideck/config.yaml ]]; then
@@ -38,6 +39,7 @@ Wants=network-online.target
 
 [Service]
 User=${RUN_USER}
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/bin/python3 /opt/pideck-agent/pideck_agent.py
 Restart=on-failure
 RestartSec=3
@@ -56,3 +58,5 @@ echo "PiDeck agent is running."
 echo "  Host:  ${IP}   Port: $(grep '^port:' /etc/pideck/config.yaml | awk '{print $2}')"
 echo "  Token: $(grep '^token:' /etc/pideck/config.yaml | awk '{print $2}')"
 echo "Enter these in the app's Settings screen."
+echo
+echo "For the Arduino build server, also run:  sudo ./install-arduino.sh  (needs ~8 GB free)"

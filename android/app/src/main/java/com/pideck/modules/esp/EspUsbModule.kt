@@ -53,6 +53,8 @@ private fun EspUsbScreen(m: EspUsbManager) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) { m.refresh() }
+    val requested by m.requestedTab.collectAsStateWithLifecycle()
+    LaunchedEffect(requested) { requested?.let { tab = it; m.requestedTab.value = null } }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         // ---- Board picker
@@ -191,6 +193,8 @@ private fun FlashPane(m: EspUsbManager) {
             "Use the '.merged.bin' at 0x0 for a full install, or just the sketch '.bin' at 0x10000 to update the app.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         pickError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        val source by m.imagesSource.collectAsStateWithLifecycle()
+        source?.let { Text("From $it", color = MaterialTheme.colorScheme.secondary) }
         images.forEach { img -> ImageRow(img, enabled = !busy, onOffset = { m.setOffset(img, it) }, onRemove = { m.removeImage(img) }) }
 
         // ---- Options
