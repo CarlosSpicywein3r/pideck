@@ -5,6 +5,7 @@ import com.pideck.modules.arduino.ArduinoManager
 import com.pideck.modules.dashboard.AgentClient
 import com.pideck.modules.esp.EspUsbManager
 import com.pideck.modules.terminal.SshSession
+import com.pideck.modules.vnc.VncSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +17,7 @@ class AppContainer(context: Context) {
     val profiles = ProfileStore(context)
     val agent = AgentClient(scope)
     val ssh = SshSession(scope, profiles)
+    val vnc = VncSession(scope, profiles)
     val espUsb = EspUsbManager(context.applicationContext, scope)
     val arduino = ArduinoManager(scope, agent, espUsb::queueImages)
 

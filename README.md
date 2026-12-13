@@ -7,7 +7,7 @@ A modular Android control deck for a **Raspberry Pi** and (soon) **ESP32** board
 ┌─────────────── Tablet (PiDeck app) ───────────────┐          ┌──────── Raspberry Pi 4B ────────┐
 │  Pi dashboard ──── WebSocket + REST (Wi-Fi) ──────┼────────▶ │  pideck-agent (systemd, :8765)  │
 │  Terminal ──────── SSH (Wi-Fi) ───────────────────┼────────▶ │  sshd (:22)                     │
-│  Desktop ───────── VNC            [planned]       │          │  wayvnc                         │
+│  Desktop ───────── VNC, TLS login (Wi-Fi) ────────┼────────▶ │  wayvnc (:5900)                 │
 │  ESP32 USB ─────── USB OTG serial + flasher       │──▶ ESP32 │  Arduino build server           │
 │  Arduino ───────── sketches + builds via the agent│          │  arduino-cli + ESP32 core       │
 │  ESP32 Air ─────── Wi-Fi OTA / BLE [planned]      │          └─────────────────────────────────┘
@@ -24,6 +24,11 @@ sudo ./install.sh
 The script installs the dependencies from Debian packages (no pip), installs a systemd service that
 runs as your user, and prints the **host, port and token** you'll type into the app.
 Make sure SSH is on too: `sudo raspi-config` → Interface Options → SSH.
+
+**Desktop (VNC):** `sudo raspi-config` → Interface Options → **VNC** → Yes. Trixie's desktop runs
+**wayvnc**, which logs you in with your normal Pi username and password over TLS. **Running the Pi
+headless** (no monitor)? Also pick a size under Display Options → **VNC Resolution**, or there's
+no desktop to show.
 
 **Arduino build server (optional):** `sudo ./install-arduino.sh` installs `arduino-cli` and
 Espressif's ESP32 core. **It needs about 8 GB free**, because the core ships compilers for every ESP32 chip.
@@ -46,7 +51,7 @@ Change the dashboard by editing `/etc/pideck/config.yaml`, then
 4. In PiDeck → **Settings**: enter the Pi's **IP address** (Android 7 is unreliable with
    `raspberrypi.local`), the agent token, and your SSH username and password → **Save & connect**.
 
-## What works now (v0.1)
+## What works now (v0.4)
 
 | Module | Status |
 |---|---|
@@ -54,7 +59,29 @@ Change the dashboard by editing `/etc/pideck/config.yaml`, then
 | **Terminal**: SSH shell, special keys (Ctrl-C, arrows, Tab), quick commands, trust-on-first-use host keys | ✅ (line-based, see below) |
 | **ESP32 USB**: serial monitor (baud, line endings, reset) and firmware flasher with automatic bootloader entry, compressed writes, MD5 verification and checks that the files match the board | ✅ |
 | **Arduino**: sketches stored on the Pi, multi-file code editor, board picker (every ESP32 board in the core), builds on the Pi with live log, library install, then flash via the tablet's USB or the Pi's USB | ✅ |
-| Desktop (VNC), ESP32 Wi-Fi/BLE | 🔜 listed in the app as "coming soon" |
+| **Desktop**: the Pi's screen over VNC (wayvnc or TigerVNC); tap to click, long-press to right-click, drag, pinch-zoom; touchpad mode; on-screen and hardware keyboard with sticky Ctrl/Alt/Super; paste; quality switch; reconnects by itself after Wi-Fi blips | ✅ |
+| ESP32 Wi-Fi/BLE | 🔜 listed in the app as "coming soon" |
+
+## Desktop (VNC)
+
+PiDeck has its own small VNC client (no native libraries), written for the Tab S2's old CPU:
+only changed parts of the screen are redrawn, and nothing is downloaded while the Desktop tab is
+hidden.
+
+- **Login:** with wayvnc (Trixie's default), use your Pi username and password. The
+  connection is TLS-encrypted. The first time, PiDeck remembers the Pi's certificate, just like the
+  SSH host key. If it ever changes, the app refuses to connect until you press *Forget host keys* in
+  Settings. TigerVNC/x11vnc with a classic VNC password works too.
+- **Touch:** in direct mode, tap clicks where you tap, a one-finger drag is a mouse drag and a long-press is
+  a right-click. Two fingers zoom and pan. **Touchpad** mode moves the pointer like a laptop
+  trackpad, for small buttons. *Fit* resets the zoom.
+- **Keys:** ⌨ opens the keyboard. Ctrl/Alt/Super/Shift chips apply to the next key, so for
+  Ctrl+C tap Ctrl then c. A Bluetooth or cover keyboard works directly, shortcuts included.
+- **Quality:** *Balanced* (default) sends photos and gradients as JPEG and text losslessly.
+  *Fast* is for weak Wi-Fi, *Sharp* is fully lossless.
+- **"Server only offers login methods PiDeck doesn't support":** that wayvnc is set up for
+  RSA-AES only (RealVNC Viewer's method). Add a TLS certificate to `/etc/wayvnc/config`
+  (`certificate_file=` and `private_key_file=`, plus `enable_auth=true`) and restart wayvnc.
 
 ## Arduino: write, build, flash
 
@@ -135,7 +162,7 @@ survive screen rotation.
 1. ✅ App shell, Pi agent and dashboard, SSH terminal
 2. ✅ **ESP32 over USB OTG**: serial monitor plus ROM-bootloader flashing
 3. ✅ **Pi as Arduino build server**: edit, build on the Pi, flash via the tablet or the Pi
-4. **VNC desktop** (wayvnc on Trixie)
+4. ✅ **VNC desktop** (wayvnc on Trixie)
 5. **ESP32 Wi-Fi OTA** (ArduinoOTA/HTTP) and **BLE serial console**
 6. Full terminal emulator, SSH keys, multiple Pi profiles
 
@@ -178,4 +205,13 @@ server from any computer.
 
 QEMU's serial port has no DTR/RTS, so automatic reset into the bootloader can only be tested on
 a real board.
+
+**VNC client tests:** `VncClientTest` runs the client against real servers: wayvnc on a headless
+labwc desktop (Pi OS's setup; TLS + PAM login) and TigerVNC (VNC password). It checks
+certificate pinning and wrong passwords, and that Raw, ZRLE and Tight decode to identical frames which
+match the compositor's own screenshot pixel for pixel. It also checks JPEG error and that typing
+and clicking really reach a terminal. Run it with
+`-PvncUser= -PvncPassword= -PvncCertSha256= -PvncScreenshot=shot.ppm -PvncTigerPassword=`; the
+tests are skipped when no server is listening.
+
 Pi agent locally without a Pi: `PIDECK_CONFIG=./cfg.yaml PIDECK_MOCK_GPIO=1 python3 pi-agent/pideck_agent.py`

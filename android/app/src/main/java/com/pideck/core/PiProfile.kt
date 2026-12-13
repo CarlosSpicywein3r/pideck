@@ -12,8 +12,14 @@ data class PiProfile(
     val sshPort: Int = 22,
     val sshUser: String = "pi",
     val sshPassword: String = "",
+    val vncPort: Int = 5900,
+    /** Blank = same as the SSH login (wayvnc on Pi OS uses your normal Linux account). */
+    val vncUser: String = "",
+    val vncPassword: String = "",
 ) {
     val isConfigured get() = host.isNotBlank() && agentToken.isNotBlank()
+    val effectiveVncUser get() = vncUser.ifBlank { sshUser }
+    val effectiveVncPassword get() = vncPassword.ifEmpty { sshPassword }
 }
 
 /**
@@ -32,6 +38,9 @@ class ProfileStore(context: Context) {
         sshPort = prefs.getInt("sshPort", 22),
         sshUser = prefs.getString("sshUser", null) ?: "pi",
         sshPassword = prefs.getString("sshPassword", "") ?: "",
+        vncPort = prefs.getInt("vncPort", 5900),
+        vncUser = prefs.getString("vncUser", "") ?: "",
+        vncPassword = prefs.getString("vncPassword", "") ?: "",
     )
 
     fun save(p: PiProfile) {
@@ -42,11 +51,14 @@ class ProfileStore(context: Context) {
             .putInt("sshPort", p.sshPort)
             .putString("sshUser", p.sshUser.trim())
             .putString("sshPassword", p.sshPassword)
+            .putInt("vncPort", p.vncPort)
+            .putString("vncUser", p.vncUser.trim())
+            .putString("vncPassword", p.vncPassword)
             .apply()
         _profile.value = read()
     }
 
-    /** Trust-on-first-use SSH host key fingerprints, keyed by host:port. */
+    /** Trust-on-first-use SSH host key (and VNC TLS certificate, "vnc:host:port") fingerprints. */
     fun knownHostKey(hostPort: String): String? = prefs.getString("hostkey:$hostPort", null)
     fun rememberHostKey(hostPort: String, fp: String) = prefs.edit().putString("hostkey:$hostPort", fp).apply()
     fun forgetHostKeys() {

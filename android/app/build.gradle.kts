@@ -12,8 +12,8 @@ android {
         applicationId = "com.pideck"
         minSdk = 24          // Galaxy Tab S2 tops out at Android 7.0 (API 24)
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     buildTypes {
@@ -39,7 +39,9 @@ android {
             val fw = (project.findProperty("e2eFirmwareDir") as String?) ?: ""
             it.inputs.property("e2eFirmwareDir", fw)
             it.systemProperty("e2e.firmware.dir", fw)
-            for ((prop, sys) in listOf("agentUrl" to "agent.url", "agentToken" to "agent.token")) {
+            for ((prop, sys) in listOf("agentUrl" to "agent.url", "agentToken" to "agent.token",
+                    "vncUser" to "vnc.user", "vncPassword" to "vnc.password", "vncCertSha256" to "vnc.cert.sha256",
+                    "vncScreenshot" to "vnc.screenshot", "vncTigerPassword" to "vnc.tiger.password")) {
                 val v = (project.findProperty(prop) as String?) ?: ""
                 it.inputs.property(prop, v)
                 it.systemProperty(sys, v)
