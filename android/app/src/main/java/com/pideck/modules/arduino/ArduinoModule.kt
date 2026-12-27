@@ -127,7 +127,17 @@ private fun SketchList(m: ArduinoManager, modifier: Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 
-    if (newDialog) NameDialog("New sketch", "Name (e.g. Blink)", onDismiss = { newDialog = false }) { m.newSketch(it); newDialog = false }
+    if (newDialog) {
+        var template by remember { mutableStateOf(SketchTemplate.BLANK) }
+        NameDialog("New sketch", "Name (e.g. Blink)", onDismiss = { newDialog = false }, extra = {
+            SketchTemplate.entries.forEach { t ->
+                Row(Modifier.fillMaxWidth().clickable { template = t }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = template == t, onClick = { template = t })
+                    Column { Text(t.label); Text(t.about, style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+        }) { m.newSketch(it, template); newDialog = false }
+    }
     if (libsDialog) LibrariesDialog(m) { libsDialog = false }
     confirmSwitch?.let { target ->
         AlertDialog(onDismissRequest = { confirmSwitch = null },
@@ -205,6 +215,7 @@ private fun CodeEditor(text: String, onChange: (String) -> Unit, modifier: Modif
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun JobPanel(app: AppContainer) {
     val m = app.arduino
@@ -245,12 +256,15 @@ private fun JobPanel(app: AppContainer) {
             val b = last
             if (b != null && j.state == "success" && j.result != null) {
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { m.sendToTablet(true) { app.navRequest.value = "esp-usb" } }, enabled = b.full.isNotEmpty()) {
                         Text("Flash via tablet USB - full install")
                     }
                     FilledTonalButton(onClick = { m.sendToTablet(false) { app.navRequest.value = "esp-usb" } }, enabled = b.app.isNotEmpty()) {
-                        Text("App update only")
+                        Text("App update by USB")
+                    }
+                    FilledTonalButton(onClick = { m.sendOverWifi { app.airTab.value = 0; app.navRequest.value = "esp-wireless" } }, enabled = b.app.isNotEmpty()) {
+                        Text("Update over Wi-Fi")
                     }
                     OutlinedButton(onClick = { portsDialog = true; m.loadPorts() }) { Text("Upload via Pi USB…") }
                 }
@@ -352,15 +366,17 @@ private fun PortsDialog(m: ArduinoManager, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(title: String, hint: String, error: String? = null, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+private fun NameDialog(title: String, hint: String, error: String? = null, onDismiss: () -> Unit,
+                       extra: @Composable () -> Unit = {}, onOk: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(text, { text = it.trim() }, singleLine = true, label = { Text(hint) }, isError = error != null)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                extra()
             }
         },
         confirmButton = { TextButton(onClick = { onOk(text) }, enabled = text.isNotBlank()) { Text("OK") } },

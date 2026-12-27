@@ -58,6 +58,10 @@ class ProfileStore(context: Context) {
         _profile.value = read()
     }
 
+    /** ArduinoOTA password per board name, saved after a successful update. */
+    fun otaPassword(board: String): String = prefs.getString("ota:$board", "") ?: ""
+    fun saveOtaPassword(board: String, password: String) = prefs.edit().putString("ota:$board", password).apply()
+
     /** Trust-on-first-use SSH host key (and VNC TLS certificate, "vnc:host:port") fingerprints. */
     fun knownHostKey(hostPort: String): String? = prefs.getString("hostkey:$hostPort", null)
     fun rememberHostKey(hostPort: String, fp: String) = prefs.edit().putString("hostkey:$hostPort", fp).apply()

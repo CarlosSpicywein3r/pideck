@@ -90,7 +90,7 @@ private fun ModuleIcon(m: DeckModule) {
                 is ConnState.Error -> Color(0xFFF44336)
                 ConnState.Disconnected -> Color(0xFF666666)
             }
-            Box(Modifier.size(9.dp).background(c, CircleShape))
+            Box(Modifier.offset(9.dp, (-3).dp).size(9.dp).background(c, CircleShape))
         }
     }) { Icon(m.icon, contentDescription = m.title) }
 }

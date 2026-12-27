@@ -35,6 +35,24 @@ object FirmwareCheck {
         return (data[at + 12].toInt() and 0xFF) or ((data[at + 13].toInt() and 0xFF) shl 8)
     }
 
+    /** True for an app image (sketch .bin): those have a descriptor right after the first header. */
+    fun isAppImage(data: ByteArray): Boolean = data.size > 288 && (data[0].toInt() and 0xFF) == IMAGE_MAGIC &&
+        data[32] == 0x32.toByte() && data[33] == 0x54.toByte() && data[34] == 0xCD.toByte() && data[35] == 0xAB.toByte()
+
+    /** True if the sketch includes ArduinoOTA. Without it, a board can't take another Wi-Fi update. */
+    fun hasArduinoOta(data: ByteArray): Boolean {
+        val mark = "AUTH %s\u0000".toByteArray()       // the library's password challenge
+        return (0..data.size - mark.size).any { i -> mark.indices.all { data[i + it] == mark[it] } }
+    }
+
+    /** Problems that rule out a Wi-Fi update. [variant] is what the board announces, e.g. "esp32c3". */
+    fun otaProblems(name: String, data: ByteArray, variant: String?): List<String> {
+        if (!isAppImage(data)) return listOf("$name isn't a sketch .bin. Wi-Fi updates replace only the sketch: use the plain .ino.bin, not merged, bootloader or partitions.")
+        val built = imageChipId(data)?.let(EspChip::byChipId)
+        val board = EspChip.entries.firstOrNull { it.name.equals(variant, ignoreCase = true) }   // custom variants: unknown
+        return if (built != null && board != null && built != board) listOf("$name was built for ${built.label}, but this board is ${board.label}.") else emptyList()
+    }
+
     /** Returns a list of problems; empty means OK to flash. */
     fun problems(images: List<FlashImage>, chip: EspChip?, flashSize: Int): List<String> {
         val out = mutableListOf<String>()

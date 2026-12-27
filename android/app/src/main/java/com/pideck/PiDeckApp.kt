@@ -5,7 +5,7 @@ import com.pideck.core.AppContainer
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.security.Security
 
-class PiDeckApp : Application() {
+open class PiDeckApp : Application() {
     lateinit var container: AppContainer
         private set
 

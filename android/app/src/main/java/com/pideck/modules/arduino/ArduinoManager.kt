@@ -30,6 +30,8 @@ data class ArduinoStatus(val available: Boolean, val version: String?, val cores
 class ArduinoManager(
     private val scope: CoroutineScope,
     private val agent: AgentClient,
+    /** Hands a sketch .bin to the Wi-Fi updater (OtaManager.setImage in the app). */
+    private val queueForWifi: (PendingImage, String) -> Unit = { _, _ -> },
     /** Hands files to the flasher (EspUsbManager.queueImages in the app). */
     private val queueForFlash: (List<PendingImage>, String) -> Unit,
 ) {
@@ -74,8 +76,12 @@ class ArduinoManager(
             (0 until files.length()).map { files.getJSONObject(it).let { f -> SketchFile(f.getString("name"), f.getString("content")) } })
     }
 
-    fun newSketch(name: String) = launchSafe {
+    fun newSketch(name: String, template: SketchTemplate = SketchTemplate.BLANK) = launchSafe {
         agent.request("POST", "/api/arduino/sketches", JSONObject().put("name", name))
+        template.code(name)?.let { code ->
+            agent.request("PUT", "/api/arduino/sketches/${enc(name)}",
+                JSONObject().put("files", JSONArray().put(JSONObject().put("name", "$name.ino").put("content", code))))
+        }
         refresh().join()
         openSketch(name).join()
     }
@@ -184,6 +190,15 @@ class ArduinoManager(
     fun uploadViaPi(port: String) {
         val b = lastBuild.value ?: return
         startJob("Upload to $port", "/api/arduino/uploads", JSONObject().put("build_id", b.buildId).put("port", port))
+    }
+
+    /** Downloads the build's sketch .bin for an update over Wi-Fi. */
+    fun sendOverWifi(onQueued: () -> Unit) = launchSafe {
+        val b = lastBuild.value ?: error("Build first")
+        val item = b.app.firstOrNull() ?: error("This build has no app file")
+        val data = agent.download("/api/arduino/builds/${b.buildId}/files/${enc(item.name)}")
+        queueForWifi(PendingImage(item.name, item.offset, data), "Arduino build: ${b.sketch} for ${b.fqbn}")
+        onQueued()
     }
 
     /** Downloads the build's files and queues them in the ESP32 USB flasher. */

@@ -122,7 +122,9 @@ class QemuFlashTest {
         val out1 = bootAndRead(binary, machine, flashFile)
         println("[$machine] boot 1: " + out1.lines().filter { "PiDeck" in it || "Uptime" in it }.take(3))
         assertTrue("v1 should print its greeting:\n$out1", "Hello from PiDeck!" in out1)
-        assertTrue("Uptime: 2 s" in out1)
+        // Two rising uptimes: it keeps running. Exact seconds depend on how busy this computer is.
+        val uptimes = Regex("Uptime: (\\d+) s").findAll(out1).map { it.groupValues[1].toInt() }.toList()
+        assertTrue("$uptimes", uptimes.size >= 2 && uptimes[1] > uptimes[0])
 
         val app = listOf(FlashImage(v2!!.name, 0x10000, v2.readBytes()))
         assertEquals(emptyList<String>(), FirmwareCheck.problems(app, chip, 4 shl 20))

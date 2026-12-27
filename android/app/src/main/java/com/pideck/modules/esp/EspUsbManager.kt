@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import com.hoho.android.usbserial.driver.CdcAcmSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialProber
+import com.pideck.air.Utf8Stream
 import com.pideck.core.ConnState
 import com.pideck.esp.EspChip
 import com.pideck.esp.EspLoader
@@ -183,13 +184,14 @@ class EspUsbManager(private val context: Context, private val scope: CoroutineSc
         val l = link ?: return
         monitorJob = scope.launch(Dispatchers.IO) {
             val buf = ByteArray(4096)
+            val utf8 = Utf8Stream()
             portLock.withLock {
                 while (isActive) {
                     val n = try { l.read(buf, 100) } catch (e: Exception) {
                         if (isActive) launch(Dispatchers.Main) { conn.value = ConnState.Error("Read failed: ${e.message}") }
                         break
                     }
-                    if (n > 0) print(String(buf, 0, n, Charsets.UTF_8))
+                    if (n > 0) print(utf8.feed(buf, n))
                 }
             }
         }

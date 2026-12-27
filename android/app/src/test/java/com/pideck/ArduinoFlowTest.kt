@@ -5,6 +5,7 @@ import com.pideck.core.PiProfile
 import com.pideck.esp.EspChip
 import com.pideck.esp.FirmwareCheck
 import com.pideck.modules.arduino.ArduinoManager
+import com.pideck.modules.arduino.SketchTemplate
 import com.pideck.modules.dashboard.AgentClient
 import com.pideck.modules.esp.PendingImage
 import kotlinx.coroutines.CoroutineScope
@@ -40,7 +41,8 @@ class ArduinoFlowTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val agent = AgentClient(scope)
         var queued: Pair<List<PendingImage>, String>? = null
-        val m = ArduinoManager(scope, agent) { imgs, src -> queued = imgs to src }
+        var wifi: PendingImage? = null
+        val m = ArduinoManager(scope, agent, queueForWifi = { img, _ -> wifi = img }) { imgs, src -> queued = imgs to src }
         try {
             agent.connect(PiProfile(host = host, agentPort = port, agentToken = token))
             until("agent connected") { agent.conn.value == ConnState.Connected }
@@ -99,6 +101,21 @@ class ArduinoFlowTest {
             val app = queued!!.first.single()
             assertEquals(0x10000, app.offset)
             assertEquals(b.app.single().size, app.data.size)
+
+            // The starter sketches build, and only the Wi-Fi one can be updated over Wi-Fi again
+            for ((template, fqbn) in listOf(SketchTemplate.WIFI_UPDATE to "esp32:esp32:esp32", SketchTemplate.BLE_CONSOLE to "esp32:esp32:esp32c3")) {
+                val n = "Flow_${template.name}${System.currentTimeMillis() % 100000}"
+                m.newSketch(n, template).join()
+                until("$n open") { m.open.value?.name == n }
+                assertTrue("@NAME@" !in m.open.value!!.files.single().content)
+                m.setBoard(fqbn)
+                m.build().join()
+                until("$n built") { m.job.value?.state != "running" }
+                assertEquals(m.job.value!!.lines.takeLast(20).joinToString("\n"), "success", m.job.value!!.state)
+                m.sendOverWifi {}.join()
+                assertEquals(emptyList<String>(), FirmwareCheck.otaProblems(wifi!!.name, wifi!!.data, fqbn.substringAfterLast(':')))
+                assertEquals(template == SketchTemplate.WIFI_UPDATE, FirmwareCheck.hasArduinoOta(wifi!!.data))
+            }
 
             // Second build while... none running: libraries list parses
             m.loadLibraries().join()

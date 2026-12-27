@@ -8,9 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -23,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +28,7 @@ import com.pideck.core.ConnState
 import com.pideck.core.DeckModule
 import com.pideck.esp.FirmwareCheck
 import com.pideck.esp.FlashImage
+import com.pideck.ui.SerialConsole
 
 class EspUsbModule(app: AppContainer) : DeckModule {
     override val id = "esp-usb"
@@ -106,10 +103,6 @@ private fun EspUsbScreen(m: EspUsbManager) {
 private fun ColumnScope.MonitorPane(m: EspUsbManager) {
     val text by m.monitor.collectAsStateWithLifecycle()
     val baud by m.monitorBaud.collectAsStateWithLifecycle()
-    var line by remember { mutableStateOf("") }
-    var ending by rememberSaveable { mutableStateOf("\n") }
-    val scroll = rememberScrollState()
-    LaunchedEffect(text) { scroll.scrollTo(scroll.maxValue) }
 
     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -120,27 +113,10 @@ private fun ColumnScope.MonitorPane(m: EspUsbManager) {
         OutlinedButton(onClick = { m.clearMonitor() }) { Text("Clear") }
     }
     Spacer(Modifier.height(8.dp))
-    Surface(color = Color(0xFF0C0F12), shape = MaterialTheme.shapes.medium, modifier = Modifier.weight(1f).fillMaxWidth()) {
-        SelectionContainer(Modifier.verticalScroll(scroll)) {
-            Text(text.ifEmpty { "Waiting for output from the board…" }, fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp, color = Color(0xFFB8F5B0), modifier = Modifier.padding(12.dp))
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(line, { line = it }, singleLine = true, modifier = Modifier.weight(1f),
-            placeholder = { Text("Send to board") },
-            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onSend = { m.send(line + ending); line = "" }))
-        listOf("" to "None", "\n" to "LF", "\r\n" to "CRLF").forEach { (e, label) ->
-            FilterChip(selected = ending == e, onClick = { ending = e }, label = { Text(label) })
-        }
-        Button(onClick = { m.send(line + ending); line = "" }, modifier = Modifier.height(56.dp)) { Text("Send") }
-    }
+    SerialConsole(text, "Waiting for output from the board…", m::send)
 }
 
-private fun readUri(ctx: Context, uri: Uri): Pair<String, ByteArray> {
+internal fun readUri(ctx: Context, uri: Uri): Pair<String, ByteArray> {
     val name = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) c.getString(0) else null
     } ?: uri.lastPathSegment ?: "firmware.bin"

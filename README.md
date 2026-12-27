@@ -1,6 +1,6 @@
 # PiDeck
 
-A modular Android control deck for a **Raspberry Pi** and (soon) **ESP32** boards, built for the
+A modular Android control deck for a **Raspberry Pi** and **ESP32** boards, built for the
 **Samsung Galaxy Tab S2** (Android 7.0, so `minSdk 24`). Sideloaded, no Play Store.
 
 ```
@@ -10,7 +10,7 @@ A modular Android control deck for a **Raspberry Pi** and (soon) **ESP32** board
 │  Desktop ───────── VNC, TLS login (Wi-Fi) ────────┼────────▶ │  wayvnc (:5900)                 │
 │  ESP32 USB ─────── USB OTG serial + flasher       │──▶ ESP32 │  Arduino build server           │
 │  Arduino ───────── sketches + builds via the agent│          │  arduino-cli + ESP32 core       │
-│  ESP32 Air ─────── Wi-Fi OTA / BLE [planned]      │          └─────────────────────────────────┘
+│  ESP32 Air ─────── Wi-Fi updates + BLE console    │──▶ ESP32 └─────────────────────────────────┘
 └───────────────────────────────────────────────────┘
 ```
 
@@ -51,7 +51,7 @@ Change the dashboard by editing `/etc/pideck/config.yaml`, then
 4. In PiDeck → **Settings**: enter the Pi's **IP address** (Android 7 is unreliable with
    `raspberrypi.local`), the agent token, and your SSH username and password → **Save & connect**.
 
-## What works now (v0.4)
+## What works now (v0.5)
 
 | Module | Status |
 |---|---|
@@ -60,7 +60,7 @@ Change the dashboard by editing `/etc/pideck/config.yaml`, then
 | **ESP32 USB**: serial monitor (baud, line endings, reset) and firmware flasher with automatic bootloader entry, compressed writes, MD5 verification and checks that the files match the board | ✅ |
 | **Arduino**: sketches stored on the Pi, multi-file code editor, board picker (every ESP32 board in the core), builds on the Pi with live log, library install, then flash via the tablet's USB or the Pi's USB | ✅ |
 | **Desktop**: the Pi's screen over VNC (wayvnc or TigerVNC); tap to click, long-press to right-click, drag, pinch-zoom; touchpad mode; on-screen and hardware keyboard with sticky Ctrl/Alt/Super; paste; quality switch; reconnects by itself after Wi-Fi blips | ✅ |
-| ESP32 Wi-Fi/BLE | 🔜 listed in the app as "coming soon" |
+| **ESP32 Air**: finds boards on your Wi-Fi and updates them without a cable (ArduinoOTA); serial console over Bluetooth LE | ✅ Wi-Fi updates; 🧪 Bluetooth passes simulated tests, not yet tried on a real tablet and board |
 
 ## Desktop (VNC)
 
@@ -92,7 +92,8 @@ hidden.
    build, and later builds of the same sketch are faster (cached).
 4. Then either:
    - **Flash via tablet USB - full install**: bootloader, partitions and app, for new or blank boards
-   - **App update only**: just your code at `0x10000`, faster, and keeps Wi-Fi settings and other data
+   - **Update over Wi-Fi**: no cable, for boards already running a sketch with ArduinoOTA
+   - **App update by USB**: just your code at `0x10000`, faster, and keeps Wi-Fi settings and other data
    - **Upload via Pi USB**: for a board plugged into the Pi
 
    The tablet options open the ESP32 USB tab with the files queued; check and press **Flash**.
@@ -104,6 +105,36 @@ padding, so only the real data (~350 KB for a small sketch) is erased and writte
 
 **Security note:** the agent token now also allows editing and compiling code on the Pi. Keep the
 agent on your home network.
+
+## ESP32 Air: no cable
+
+**Wi-Fi updates**
+
+1. Arduino tab → **+ New** → **Wi-Fi updates**. Fill in your Wi-Fi name and password, and pick an OTA password.
+2. Build it and flash it **once over USB**. The board is then listed under ESP32 Air → Wi-Fi update.
+3. From then on: Build → **Update over Wi-Fi** → pick the board → **Update**. You can also choose a
+   sketch's `.ino.bin` file yourself. PiDeck remembers each board's password after a successful update.
+
+- **Every sketch you send must contain ArduinoOTA too**, or the board needs a cable next time.
+  PiDeck looks for it in the file and asks first if it's missing.
+- **Board not listed?** Tablet and board must be on the same network, and some routers block device
+  discovery (guest networks, "AP isolation"). Typing the board's IP address gets round blocked discovery,
+  but not isolation.
+- An update that is damaged or for another chip is refused, and the board keeps its old firmware.
+- The board needs a partition scheme with OTA (the default has it; "Huge APP" and "No OTA" don't).
+- ArduinoOTA's password protects who can update, but the firmware itself travels unencrypted. Home network only.
+
+**Bluetooth console**
+
+Arduino tab → **+ New** → **Bluetooth console** gives a sketch where `ble.printf()` and
+`ble.readStringUntil()` work like `Serial`, over Bluetooth. It works with anything that offers the Nordic UART
+service, or HM-10 style modules.
+
+- Not for the ESP32-S2 (no Bluetooth). The template needs ESP32 core 4 or newer.
+- Android 7 only finds Bluetooth devices with the **location** permission *and* the location switch on. PiDeck
+  says so when one is missing, and doesn't look up where you are.
+- Classic Bluetooth (`BluetoothSerial`) isn't supported, only Bluetooth LE.
+- Anyone in range can connect to the template's console, so don't let it do anything you'd regret.
 
 ## Flashing an ESP32 from the tablet
 
@@ -163,7 +194,7 @@ survive screen rotation.
 2. ✅ **ESP32 over USB OTG**: serial monitor plus ROM-bootloader flashing
 3. ✅ **Pi as Arduino build server**: edit, build on the Pi, flash via the tablet or the Pi
 4. ✅ **VNC desktop** (wayvnc on Trixie)
-5. **ESP32 Wi-Fi OTA** (ArduinoOTA/HTTP) and **BLE serial console**
+5. ✅ **ESP32 Wi-Fi updates** (ArduinoOTA) and **BLE serial console**
 6. Full terminal emulator, SSH keys, multiple Pi profiles
 
 ## Development
@@ -213,5 +244,18 @@ match the compositor's own screenshot pixel for pixel. It also checks JPEG error
 and clicking really reach a terminal. Run it with
 `-PvncUser= -PvncPassword= -PvncCertSha256= -PvncScreenshot=shot.ppm -PvncTigerPassword=`; the
 tests are skipped when no server is listening.
+
+**Wi-Fi update tests:** `AirTest` uses `tools/fake_ota_board.py` for the failures a healthy board can't
+show on demand. `OtaQemuTest` updates Espressif's real ArduinoOTA library on an emulated ESP32, and checks
+that the new firmware boots and that a damaged one doesn't replace the old:
+```bash
+tools/ota_qemu/build.sh ~/ota-firmware       # needs arduino-cli with the esp32 core
+sudo tools/ota_qemu/tap.py                   # optional: network link for the discovery test
+./gradlew testDebugUnitTest -PqemuBuildDir=... -PotaFirmwareDir=$HOME/ota-firmware -PotaTap=pdtap0
+```
+
+**Screen tests:** `ScreensTest` runs the whole app on Android 7 and 14 through Robolectric, opening every
+module and doing a Wi-Fi update by tapping the buttons. `-PscreenshotDir=/some/dir` saves pictures.
+`BleManagerTest` plays scripted Bluetooth connections; QEMU has no Bluetooth, so the radio side needs a real board.
 
 Pi agent locally without a Pi: `PIDECK_CONFIG=./cfg.yaml PIDECK_MOCK_GPIO=1 python3 pi-agent/pideck_agent.py`
